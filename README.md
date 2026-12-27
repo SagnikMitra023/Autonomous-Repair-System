@@ -12,3 +12,8 @@ The system then uses inverse kinematics to calculate the required yaw, pitch, an
 The complete system is implemented using a multithreaded architecture consisting of separate camera-capture, image-processing, and display threads. Queue-based communication is used between the processing stages to support continuous real-time operation.
 
 The project demonstrates the integration of computer vision, sensor fusion, 3D spatial mapping, robotic kinematics, embedded systems, and automated actuation for intelligent inspection and targeted repair. It provides a foundation for developing autonomous robotic systems capable of identifying surface defects and performing localized maintenance operations.
+
+
+## ROS 2 simulation
+
+The folder [auv_repair_sim](auv_repair_sim) contains a ROS 2 and Gazebo simulation that combines this repair system with my [AUV](https://github.com/SagnikMitra023/AUV-System).

@@ -1,0 +1,264 @@
+<?xml version="1.0"?>
+<!-- AUV with repair arm. All numbers come from config/vehicle.yaml -->
+<sdf version="1.11" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="rho" value="${v['fluid_density']}"/>
+  <xacro:property name="R" value="${v['hull_radius']}"/>
+  <xacro:property name="B" value="${v['ballast']}"/>
+  <xacro:property name="F" value="${v['fins']}"/>
+  <xacro:property name="A" value="${v['arm']}"/>
+  <xacro:property name="W" value="${v['bow']}"/>
+  <xacro:property name="C" value="${v['camera']}"/>
+  <xacro:property name="D" value="${v['drag']}"/>
+  <xacro:property name="P" value="${v['propeller']}"/>
+
+  <!-- Volumes of the attached parts. Each part is neutrally buoyant; the hull takes the rest. -->
+  <xacro:property name="tank_vol" value="${4.0/3.0*pi*0.012**3}"/>
+  <xacro:property name="tip_vol" value="${4.0/3.0*pi*0.012**3}"/>
+  <xacro:property name="fin_t" value="0.006"/>
+  <xacro:property name="fin_vol" value="${F['chord']*F['span']*fin_t}"/>
+  <xacro:property name="rud_vol" value="${F['chord']*2*(R+F['span'])*fin_t}"/>
+  <xacro:property name="prop_vol" value="${pi*0.01**2*0.03}"/>
+  <xacro:property name="arm_r" value="0.008"/>
+  <xacro:property name="arm_vol" value="${pi*arm_r**2*A['length']}"/>
+  <xacro:property name="servo_vol" value="${0.03**3}"/>
+  <xacro:property name="parts_vol" value="${4*tank_vol+4*tip_vol+2*fin_vol+rud_vol+prop_vol+arm_vol+2*servo_vol}"/>
+  <xacro:property name="hull_vol" value="${v['hull_volume']-parts_vol}"/>
+  <xacro:property name="L" value="${hull_vol/(pi*R**2)}"/>
+  <xacro:property name="hull_mass" value="${v['mass']-rho*(parts_vol-4*tip_vol)}"/>
+  <xacro:property name="nose" value="${L/2}"/>
+
+  <xacro:macro name="mat" params="rgb">
+    <material><ambient>${rgb} 1</ambient><diffuse>${rgb} 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+  </xacro:macro>
+
+  <xacro:macro name="point_mass" params="m r:=0.02">
+    <inertial><mass>${m}</mass><inertia>
+      <ixx>${max(0.4*m*r*r,2e-6)}</ixx><iyy>${max(0.4*m*r*r,2e-6)}</iyy><izz>${max(0.4*m*r*r,2e-6)}</izz>
+    </inertia></inertial>
+  </xacro:macro>
+
+  <xacro:macro name="weld" params="child">
+    <joint name="${child}_joint" type="fixed"><parent>base_link</parent><child>${child}</child></joint>
+  </xacro:macro>
+
+  <!-- Ballast tank: Gazebo's BuoyancyEngine holds the air volume -->
+  <xacro:macro name="tank" params="n x y">
+    <link name="tank_${n}">
+      <pose>${x} ${y} 0 0 0 0</pose>
+      <xacro:point_mass m="${rho*tank_vol}"/>
+      <collision name="c"><geometry><sphere><radius>0.012</radius></sphere></geometry></collision>
+    </link>
+    <xacro:weld child="tank_${n}"/>
+    <plugin filename="gz-sim-buoyancy-engine-system" name="gz::sim::systems::BuoyancyEngine">
+      <link_name>tank_${n}</link_name>
+      <namespace>tank_${n}</namespace>
+      <min_volume>0</min_volume>
+      <neutral_volume>0</neutral_volume>
+      <default_volume>${B['tank_max']}</default_volume>
+      <max_volume>${B['tank_max']}</max_volume>
+      <max_inflation_rate>0.0001</max_inflation_rate>
+      <fluid_density>${rho}</fluid_density>
+      <surface>0.02</surface>
+    </plugin>
+  </xacro:macro>
+
+  <xacro:macro name="servo_joint" params="name parent child axis lim speed">
+    <joint name="${name}" type="revolute">
+      <parent>${parent}</parent><child>${child}</child>
+      <axis><xyz>${axis}</xyz>
+        <limit><lower>${-lim}</lower><upper>${lim}</upper><effort>2</effort><velocity>${speed}</velocity></limit>
+        <dynamics><damping>0.002</damping></dynamics></axis>
+    </joint>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>${name}</joint_name>
+      <topic>/auv/${name}/cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>8</p_gain>
+      <cmd_max>${speed}</cmd_max><cmd_min>${-speed}</cmd_min>
+    </plugin>
+  </xacro:macro>
+
+  <xacro:macro name="fin" params="name pose size vol axis up area">
+    <link name="${name}">
+      <pose>${pose}</pose>
+      <xacro:point_mass m="${rho*vol}" r="0.05"/>
+      <collision name="c"><geometry><box><size>${size}</size></box></geometry></collision>
+      <visual name="v_vis"><geometry><box><size>${size}</size></box></geometry><xacro:mat rgb="0.9 0.35 0.05"/></visual>
+    </link>
+    <xacro:servo_joint name="${name}_servo" parent="base_link" child="${name}" axis="${axis}"
+      lim="${radians(F['max_deflection'])}" speed="3.0"/>
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <link_name>${name}</link_name>
+      <air_density>${rho}</air_density>
+      <area>${area}</area>
+      <!-- cla_stall makes lift zero when water hits the fin flat-on, as when sinking -->
+      <a0>0</a0><cla>3.0</cla><cda>0.5</cda><cma>0</cma>
+      <alpha_stall>0.45</alpha_stall><cla_stall>${-3.0*0.45/(pi/2-0.45)}</cla_stall><cda_stall>0.5</cda_stall>
+      <cp>0 0 0</cp><forward>1 0 0</forward><upward>${up}</upward>
+    </plugin>
+  </xacro:macro>
+
+  <model name="auv">
+    <pose>${v['start']['x']} ${v['start']['y']} ${v['start']['z']} 0 0 ${v['start']['yaw']}</pose>
+    <self_collide>false</self_collide>
+
+    <link name="base_link">
+      <inertial>
+        <pose>${4*tip_vol*(W['bumper_x']-0.012)/(hull_vol+4*tip_vol)} 0 ${-v['cg_below_cb']*v['mass']/hull_mass} 0 0 0</pose>
+        <mass>${hull_mass}</mass>
+        <inertia>
+          <ixx>${hull_mass*R*R/2}</ixx>
+          <iyy>${hull_mass*(3*R*R+L*L)/12}</iyy>
+          <izz>${hull_mass*(3*R*R+L*L)/12}</izz>
+        </inertia>
+        <fluid_added_mass>
+          <xx>${0.1*rho*hull_vol}</xx><yy>${rho*hull_vol}</yy><zz>${rho*hull_vol}</zz>
+          <pp>0.001</pp><qq>${rho*hull_vol*L*L/12}</qq><rr>${rho*hull_vol*L*L/12}</rr>
+        </fluid_added_mass>
+      </inertial>
+      <collision name="hull"><pose>0 0 0 0 ${pi/2} 0</pose>
+        <geometry><cylinder><radius>${R}</radius><length>${L}</length></cylinder></geometry></collision>
+      <visual name="hull_vis"><pose>0 0 0 0 ${pi/2} 0</pose>
+        <geometry><cylinder><radius>${R}</radius><length>${L}</length></cylinder></geometry><xacro:mat rgb="0.95 0.75 0.05"/></visual>
+      <visual name="tail_vis"><pose>${-nose} 0 0 0 0 0</pose>
+        <geometry><ellipsoid><radii>0.07 ${R} ${R}</radii></ellipsoid></geometry><xacro:mat rgb="0.15 0.15 0.17"/></visual>
+      <visual name="nose_ring_vis"><pose>${nose-0.01} 0 0 0 ${pi/2} 0</pose>
+        <geometry><cylinder><radius>${R+0.004}</radius><length>0.03</length></cylinder></geometry><xacro:mat rgb="0.15 0.15 0.17"/></visual>
+      <xacro:macro name="bumper" params="n sy sz">
+        <xacro:property name="dx" value="${W['bumper_x']-0.012-nose+0.01}"/>
+        <xacro:property name="dy" value="${sy*(W['bumper_y']-0.045)}"/>
+        <xacro:property name="dz" value="${sz*(W['bumper_z']-0.03)}"/>
+        <xacro:property name="rod_len" value="${sqrt(dx**2+dy**2+dz**2)}"/>
+        <collision name="tip_${n}"><pose>${W['bumper_x']-0.012} ${sy*W['bumper_y']} ${sz*W['bumper_z']} 0 0 0</pose>
+          <geometry><sphere><radius>0.012</radius></sphere></geometry>
+          <surface><friction><ode><mu>0.6</mu><mu2>0.6</mu2></ode></friction></surface></collision>
+        <visual name="tip_${n}_vis"><pose>${W['bumper_x']-0.012} ${sy*W['bumper_y']} ${sz*W['bumper_z']} 0 0 0</pose>
+          <geometry><sphere><radius>0.012</radius></sphere></geometry><xacro:mat rgb="0.05 0.05 0.05"/></visual>
+        <visual name="rod_${n}_vis"><pose>${nose-0.01+dx/2} ${sy*0.045+dy/2} ${sz*0.03+dz/2} 0 ${acos(dz/rod_len)} ${atan2(dy,dx)}</pose>
+          <geometry><cylinder><radius>0.005</radius><length>${rod_len}</length></cylinder></geometry><xacro:mat rgb="0.6 0.6 0.62"/></visual>
+      </xacro:macro>
+      <xacro:bumper n="1" sy="1" sz="1"/><xacro:bumper n="2" sy="-1" sz="1"/>
+      <xacro:bumper n="3" sy="1" sz="-1"/><xacro:bumper n="4" sy="-1" sz="-1"/>
+
+      <sensor name="imu" type="imu">
+        <topic>/auv/imu</topic><update_rate>250</update_rate>  <!-- averaged to 50 Hz by sensor_node.py --><always_on>1</always_on>
+        <imu>
+          <orientation_reference_frame><localization>ENU</localization></orientation_reference_frame>
+          <angular_velocity>
+            <x><noise type="gaussian"><stddev>${v['sensor_noise']['gyro']*sqrt(5)}</stddev></noise></x>
+            <y><noise type="gaussian"><stddev>${v['sensor_noise']['gyro']*sqrt(5)}</stddev></noise></y>
+            <z><noise type="gaussian"><stddev>${v['sensor_noise']['gyro']*sqrt(5)}</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><stddev>${v['sensor_noise']['accel']*sqrt(5)}</stddev></noise></x>
+            <y><noise type="gaussian"><stddev>${v['sensor_noise']['accel']*sqrt(5)}</stddev></noise></y>
+            <z><noise type="gaussian"><stddev>${v['sensor_noise']['accel']*sqrt(5)}</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+      <sensor name="camera" type="camera">
+        <pose>${nose+0.006} 0 0 0 0 0</pose>
+        <topic>/auv/camera</topic><update_rate>${C['rate']}</update_rate><always_on>1</always_on>
+        <camera>
+          <horizontal_fov>${2*atan(C['width']/2/C['focal_px'])}</horizontal_fov>
+          <image><width>${C['width']}</width><height>${C['height']}</height><format>R8G8B8</format></image>
+          <clip><near>0.01</near><far>20</far></clip>
+          <noise><type>gaussian</type><mean>0</mean><stddev>0.01</stddev></noise>
+        </camera>
+      </sensor>
+      <!-- Narrow sonar cone; replaces the HC-SR04, which only works in air -->
+      <sensor name="sonar" type="gpu_lidar">
+        <pose>${nose+0.006} 0 0 0 0 0</pose>
+        <topic>/auv/sonar</topic><update_rate>10</update_rate><always_on>1</always_on>
+        <lidar>
+          <scan><horizontal><samples>9</samples><resolution>1</resolution><min_angle>-0.05</min_angle><max_angle>0.05</max_angle></horizontal>
+            <vertical><samples>1</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>0</max_angle></vertical></scan>
+          <range><min>0.05</min><max>10</max><resolution>0.001</resolution></range>
+          <noise><type>gaussian</type><mean>0</mean><stddev>0.003</stddev></noise>
+        </lidar>
+      </sensor>
+      <light name="headlight" type="spot">
+        <pose>${nose+0.01} 0 0.045 0 ${-pi/2} 0</pose>
+        <diffuse>0.9 0.95 1 1</diffuse><specular>0.1 0.1 0.1 1</specular>
+        <attenuation><range>6</range><constant>0.6</constant><linear>0.3</linear><quadratic>0.2</quadratic></attenuation>
+        <direction>0 0 -1</direction>
+        <spot><inner_angle>0.8</inner_angle><outer_angle>1.4</outer_angle><falloff>0.8</falloff></spot>
+        <cast_shadows>false</cast_shadows><intensity>0.7</intensity>
+      </light>
+    </link>
+
+    <!-- 1 front-left, 2 front-right, 3 rear-left, 4 rear-right -->
+    <xacro:tank n="1" x="${B['x']}" y="${B['y']}"/>
+    <xacro:tank n="2" x="${B['x']}" y="${-B['y']}"/>
+    <xacro:tank n="3" x="${-B['x']}" y="${B['y']}"/>
+    <xacro:tank n="4" x="${-B['x']}" y="${-B['y']}"/>
+
+    <!-- servo1, servo2: pitch fins. servo3: rudder -->
+    <xacro:fin name="fin_1" pose="${F['x']} ${R+F['span']/2} 0 0 0 0" size="${F['chord']} ${F['span']} ${fin_t}"
+      vol="${fin_vol}" axis="0 1 0" up="0 0 1" area="${F['chord']*F['span']}"/>
+    <xacro:fin name="fin_2" pose="${F['x']} ${-R-F['span']/2} 0 0 0 0" size="${F['chord']} ${F['span']} ${fin_t}"
+      vol="${fin_vol}" axis="0 1 0" up="0 0 1" area="${F['chord']*F['span']}"/>
+    <xacro:fin name="rudder" pose="${F['x']} 0 0 0 0 0" size="${F['chord']} ${fin_t} ${2*(R+F['span'])}"
+      vol="${rud_vol}" axis="0 0 1" up="0 1 0" area="${2*F['chord']*F['span']}"/>
+
+    <link name="propeller">
+      <pose>${-nose-0.085} 0 0 0 ${pi/2} 0</pose>
+      <xacro:point_mass m="${rho*prop_vol}"/>
+      <collision name="c"><geometry><cylinder><radius>0.01</radius><length>0.03</length></cylinder></geometry></collision>
+      <visual name="b1_vis"><geometry><box><size>${P['diameter']} 0.014 0.003</size></box></geometry><xacro:mat rgb="0.1 0.1 0.1"/></visual>
+      <visual name="b2_vis"><geometry><box><size>0.014 ${P['diameter']} 0.003</size></box></geometry><xacro:mat rgb="0.1 0.1 0.1"/></visual>
+    </link>
+    <joint name="propeller_joint" type="revolute">
+      <parent>base_link</parent><child>propeller</child>
+      <axis><xyz expressed_in="base_link">1 0 0</xyz><limit><lower>-1e16</lower><upper>1e16</upper></limit></axis>
+    </joint>
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <namespace>auv</namespace><joint_name>propeller_joint</joint_name>
+      <topic>propeller/thrust</topic>
+      <thrust_coefficient>0.02</thrust_coefficient><fluid_density>${rho}</fluid_density>
+      <propeller_diameter>${P['diameter']}</propeller_diameter>
+      <velocity_control>true</velocity_control>
+      <max_thrust_cmd>${P['thrust']}</max_thrust_cmd><min_thrust_cmd>0</min_thrust_cmd>
+    </plugin>
+
+    <!-- 3-servo repair arm: yaw, pitch, roll, with the dispensing nozzle at the tip -->
+    <link name="arm_base">
+      <pose>${A['x']} 0 ${A['z']} 0 0 0</pose>
+      <xacro:point_mass m="${rho*servo_vol}"/>
+      <collision name="c"><geometry><box><size>0.03 0.03 0.03</size></box></geometry></collision>
+      <visual name="v_vis"><geometry><box><size>0.03 0.03 0.03</size></box></geometry><xacro:mat rgb="0.1 0.2 0.6"/></visual>
+    </link>
+    <xacro:servo_joint name="arm_yaw" parent="base_link" child="arm_base" axis="0 0 1" lim="${pi/2}" speed="${A['servo_speed']}"/>
+    <link name="arm_shoulder">
+      <pose>${A['x']} 0 ${A['z']} 0 0 0</pose>
+      <xacro:point_mass m="${rho*servo_vol}"/>
+      <collision name="c"><geometry><box><size>0.03 0.03 0.03</size></box></geometry></collision>
+      <visual name="v_vis"><pose>0 0 0 ${pi/2} 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.044</length></cylinder></geometry><xacro:mat rgb="0.1 0.1 0.1"/></visual>
+    </link>
+    <xacro:servo_joint name="arm_pitch" parent="arm_base" child="arm_shoulder" axis="0 1 0" lim="${pi/2+0.05}" speed="${A['servo_speed']}"/>
+    <link name="arm_link">
+      <pose>${A['x']+A['length']/2} 0 ${A['z']} 0 ${pi/2} 0</pose>
+      <xacro:point_mass m="${rho*arm_vol}" r="0.05"/>
+      <collision name="c"><geometry><cylinder><radius>${arm_r}</radius><length>${A['length']}</length></cylinder></geometry></collision>
+      <visual name="v_vis"><geometry><cylinder><radius>${arm_r}</radius><length>${A['length']-0.03}</length></cylinder></geometry><xacro:mat rgb="0.75 0.75 0.78"/></visual>
+      <visual name="nozzle_vis"><pose>0 0 ${A['length']/2-0.01} 0 0 0</pose>
+        <geometry><cone><radius>0.007</radius><length>0.02</length></cone></geometry><xacro:mat rgb="0.8 0.1 0.1"/></visual>
+    </link>
+    <xacro:servo_joint name="arm_roll" parent="arm_shoulder" child="arm_link" axis="0 0 1" lim="${pi/2}" speed="${A['servo_speed']}"/>
+
+    <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
+      <link_name>base_link</link_name>
+      <disable_added_mass>true</disable_added_mass><disable_coriolis>true</disable_coriolis>
+      <xUabsU>${-D['surge']}</xUabsU><yVabsV>${-D['sway']}</yVabsV><zWabsW>${-D['heave']}</zWabsW>
+      <kP>${-D['roll']}</kP><mQ>${-D['pitch']}</mQ><nR>${-D['yaw']}</nR>
+    </plugin>
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_topic>/ground_truth/odom</odom_topic><tf_topic>/ground_truth/tf</tf_topic>
+      <odom_frame>world</odom_frame><robot_base_frame>base_link</robot_base_frame>
+      <dimensions>3</dimensions><odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>/auv/joint_states</topic><update_rate>20</update_rate>
+    </plugin>
+  </model>
+</sdf>

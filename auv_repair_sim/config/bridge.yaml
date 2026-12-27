@@ -1,0 +1,19 @@
+- {ros_topic_name: /clock, gz_topic_name: /clock, ros_type_name: rosgraph_msgs/msg/Clock, gz_type_name: gz.msgs.Clock, direction: GZ_TO_ROS}
+- {ros_topic_name: /auv/imu, gz_topic_name: /auv/imu, ros_type_name: sensor_msgs/msg/Imu, gz_type_name: gz.msgs.IMU, direction: GZ_TO_ROS}
+- {ros_topic_name: /auv/camera, gz_topic_name: /auv/camera, ros_type_name: sensor_msgs/msg/Image, gz_type_name: gz.msgs.Image, direction: GZ_TO_ROS}
+- {ros_topic_name: /auv/sonar, gz_topic_name: /auv/sonar, ros_type_name: sensor_msgs/msg/LaserScan, gz_type_name: gz.msgs.LaserScan, direction: GZ_TO_ROS}
+- {ros_topic_name: /auv/joint_states, gz_topic_name: /auv/joint_states, ros_type_name: sensor_msgs/msg/JointState, gz_type_name: gz.msgs.Model, direction: GZ_TO_ROS}
+- {ros_topic_name: /ground_truth/odom, gz_topic_name: /ground_truth/odom, ros_type_name: nav_msgs/msg/Odometry, gz_type_name: gz.msgs.Odometry, direction: GZ_TO_ROS}
+- {ros_topic_name: /auv/propeller/thrust, gz_topic_name: /auv/propeller/thrust, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/fin_1_servo/cmd, gz_topic_name: /auv/fin_1_servo/cmd, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/fin_2_servo/cmd, gz_topic_name: /auv/fin_2_servo/cmd, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/rudder_servo/cmd, gz_topic_name: /auv/rudder_servo/cmd, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/arm_yaw/cmd, gz_topic_name: /auv/arm_yaw/cmd, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/arm_pitch/cmd, gz_topic_name: /auv/arm_pitch/cmd, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/arm_roll/cmd, gz_topic_name: /auv/arm_roll/cmd, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/tank_1/air_cmd, gz_topic_name: /model/tank_1/buoyancy_engine, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/tank_2/air_cmd, gz_topic_name: /model/tank_2/buoyancy_engine, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/tank_3/air_cmd, gz_topic_name: /model/tank_3/buoyancy_engine, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {ros_topic_name: /auv/tank_4/air_cmd, gz_topic_name: /model/tank_4/buoyancy_engine, ros_type_name: std_msgs/msg/Float64, gz_type_name: gz.msgs.Double, direction: ROS_TO_GZ}
+- {service_name: /world/pool/create, ros_type_name: ros_gz_interfaces/srv/SpawnEntity, gz_req_type_name: gz.msgs.EntityFactory, gz_rep_type_name: gz.msgs.Boolean}
+- {service_name: /world/pool/set_pose, ros_type_name: ros_gz_interfaces/srv/SetEntityPose, gz_req_type_name: gz.msgs.Pose, gz_rep_type_name: gz.msgs.Boolean}

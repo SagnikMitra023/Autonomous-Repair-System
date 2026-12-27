@@ -1,0 +1,65 @@
+# One file for every physical number. Units: m, kg, s, N, deg.
+# [S] Submarine.slx   [C] repo code   [E] my estimate - replace with measured values
+fluid_density: 1000.0          # [S] 9810 N/m3 / 9.81
+gravity: 9.81
+
+mass: 5.0                      # [S] total mass including arm
+hull_volume: 0.0049            # [S] V_hull, total displaced volume with ballast tanks flooded
+hull_radius: 0.055             # [E] 110 mm pipe; hull length is computed from hull_volume
+cg_below_cb: 0.012             # [E] centre of mass below centre of buoyancy (keeps it upright)
+
+ballast:
+  tank_max: 0.00005            # [E] air volume per tank (50 mL). 4 x 25 mL = neutral, follows from [S]
+  valve_rate: 0.000005         # [E] flooding, m3/s per tank
+  pump_rate: 0.0000025         # [E] emptying, m3/s per tank
+  x: 0.14                      # [E] tank position fore/aft of hull centre
+  y: 0.035                     # [E] tank position left/right
+
+propeller:
+  thrust: 1.0                  # [E] N when the relay is on (on/off only, as in the firmware)
+  diameter: 0.06               # [E]
+
+fins:
+  x: -0.19                     # [E]
+  chord: 0.06                  # [E]
+  span: 0.10                   # [E]
+  max_deflection: 30.0         # [E]
+
+drag:                          # F = k * v * |v|
+  surge: 5.0                   # [S] 0.5*rho*Cd*A
+  heave: 5.0                   # [S]
+  sway: 27.0                   # [E] cylinder side-on
+  roll: 0.02                   # [E] angular terms are linear, N*m*s
+  pitch: 0.15                  # [E]
+  yaw: 0.15                    # [E]
+
+bow:                           # positions measured from hull centre
+  bumper_x: 0.44               # [E] four contact points that rest on the wall
+  bumper_y: 0.14               # [E]
+  bumper_z: 0.07               # [E]
+
+arm:
+  length: 0.15                 # [C] ARM_LENGTH = 15.0 cm
+  x: 0.27                      # [E] shoulder position
+  z: -0.09                     # [E]
+  servo_speed: 1.5             # [E] rad/s
+
+camera:
+  width: 640                   # [C]
+  height: 480                  # [C]
+  focal_px: 500.0              # [C] FOCAL_LENGTH
+  rate: 5.0
+
+sensor_noise:                  # standard deviations
+  dvl: 0.01                    # [E] m/s
+  depth: 0.01                  # [E] m
+  gps: 0.3                     # [E] m, only available at the surface
+  yaw: 0.01                    # [E] rad, compass
+  gyro: 0.002                  # [E] rad/s, after averaging to 50 Hz
+  accel: 0.02                  # [E] m/s2, after averaging to 50 Hz
+
+world:
+  wall_x: 4.0
+  pool_depth: 3.0
+
+start: {x: 0.0, y: 0.30, z: 0.0, yaw: -0.05}
