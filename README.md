@@ -27,37 +27,46 @@ flowchart LR
   P --> K[Inverse kinematics] --> A[Arm aims] --> R[Pump dispenses]
 ```
 
-- **Detection:** OpenCV Structured Edge Detection, followed by morphological filtering and smoothing over several frames
+- **Detection:** OpenCV Structured Edge Detection, then the dark centre line of the crack is traced; it must stay the same over several frames
 - **Measurement:** the distance and the camera's focal length convert pixels into real size
-- **Aiming:** inverse kinematics gives the yaw and pitch angles of the arm
-- **Real time:** camera, processing and display run in separate threads, connected by queues
+- **Aiming:** inverse kinematics gives the yaw and pitch angles for each point along the crack
+- **Real time:** camera, processing and display run in separate threads; only the newest image is used
 
 ## Part 1: Hardware
 
 | Component | Purpose | GPIO (BCM) |
 | --- | --- | --- |
-| Raspberry Pi with camera | Runs the program | |
+| Raspberry Pi 4 or older, with camera | Runs the program; `pigpio` does not support the Pi 5 | |
 | 3 servos | Arm yaw, pitch, roll | 18, 19, 20 |
-| BTS7960 driver and pump | Dispenses the repair material | 5, 6, 13, 19 |
-| Ultrasonic sensor | Distance to the wall | 23 (trigger), 24 (echo) |
-| MPU6050 IMU | Measures roll and pitch | I²C, address 0x68 |
+| BTS7960 driver and pump | Dispenses the repair material | 5 (RPWM), 6 (LPWM), 13 (R_EN), 26 (L_EN) |
+| Ultrasonic sensor | Distance to the wall, only works in air | 23 (trigger), 24 (echo) |
+| MPU6050 IMU | Stops the repair if the robot moves | I²C, address 0x68 |
+
+A 5 V ultrasonic sensor needs a voltage divider on the echo pin, because the GPIO pins only accept 3.3 V.
 
 ```bash
-pip install opencv-contrib-python numpy RPi.GPIO pigpio mpu6050-raspberrypi
+pip install opencv-contrib-python numpy pigpio mpu6050-raspberrypi
 sudo pigpiod
-python3 "robotic arm code.py"
+python3 "robotic arm code.py" --dry-run    # camera only, no other hardware needed
+python3 "robotic arm code.py" --no-pump    # arm moves, pump stays off
+python3 "robotic arm code.py"              # full repair
 ```
 
-Run it from this folder, because the program loads `model.yml.gz` from there. To try the crack detection with a webcam and no other hardware, run `python3 "structure forest updated(2).py"`. Press `q` to quit.
+Press `r` to repair again and `q` to quit. Add `--no-display` when there is no screen.
 
-**Known limitations of the hardware program**
+**Before the first repair**, measure the values in the block "Measure these on your robot" at the top of the program: arm length, focal length, position of the arm relative to the camera, and centre and direction of each servo.
 
-- GPIO 19 is assigned to both the pitch servo and the pump driver. Move one of them to a free pin before connecting the hardware.
-- The width is calculated from the full horizontal extent of the detected edges, so it is only a rough value.
-- The arm angles are calculated from pixel positions that are not yet converted to centimetres.
-- Roll and pitch from the IMU are measured but not yet used for aiming.
+**The program only pumps when**
 
-The simulation contains corrected versions of the width measurement and the aiming.
+- the crack looks the same in five images in a row
+- the robot is not moving
+- the distance reading is valid and the nozzle is 0.5 to 8 cm from the wall
+
+**Known limitations**
+
+- The camera must be fixed to the base and point straight at a flat wall.
+- Any long, dark, thin object can be taken for a crack.
+- This version was tested with synthetic images and simulated sensors, not yet on the real robot.
 
 ## Part 2: ROS 2 simulation
 
